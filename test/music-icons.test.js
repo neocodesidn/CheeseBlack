@@ -136,7 +136,7 @@ test('panel 11 lagu menampilkan Next/Prev dan berpindah ke halaman dua', () => {
   const eleven = Array.from({ length: 11 }, (_, i) => ({ id: String(i + 1), name: 'Lagu ' + (i + 1) }));
   const box = music.render(eleven, 1).components[0].toJSON();
   assert.match(JSON.stringify(box), /Page 2 \/ 2/);
-  assert.match(box.components[3].content, /^\*\*Lagu 11\*\*\n└ `11`$/);
+  assert.match(box.components[3].content, /^\*\*11 · Lagu 11\*\*\n└ `11`$/);
   const buttons = box.components.flatMap((c) => c.components || []).filter((c) => c.type === 2);
   assert.deepEqual(buttons.map((b) => b.label), ['Prev', 'Page 2 / 2', 'Next']);
   assert.equal(buttons[0].disabled, false);
@@ -192,7 +192,7 @@ test('panel musik konsisten tanpa warna, select category di bawah, dan format la
   assert.equal(box.components[0].components[0].content, '# <:cheeseblack_robux:123> ROBLOX MUSIC');
   assert.match(box.components[0].components[1].content, /<:cheeseblack_filter:123> \*\*Category:\*\* All Categories/);
   assert.match(box.components[0].components[1].content, /<:cheeseblack_products:123> \*\*Tracks:\*\* 12 · Page 1 \/ 2/);
-  assert.match(box.components[2].content, /^\*\*Lagu 1\*\*\n└ `1000`\n\*\*Lagu 2\*\*\n└ `1001`/);
+  assert.match(box.components[2].content, /^\*\*01 · Lagu 1\*\*\n└ `1000`\n\n\*\*02 · Lagu 2\*\*\n└ `1001`/);
   assert.doesNotMatch(box.components[2].content, /Lagu 11/);
   const buttons = box.components[3].components;
   assert.deepEqual(buttons.map((b) => b.label), ['Prev', 'Page 1 / 2', 'Next']);
@@ -238,8 +238,8 @@ test('database lama: pindah kategori mempertahankan ID, panel, uploader, dan dat
     await interact('add',{category:'DJ',id:'345',namemusic:'Beat'});
     await interact('list',{category:'GALAU'});
     const listText=response.components[0].toJSON().components[3].content;
-    assert.match(listText,/\*\*Lagu lama\*\*\n└ `123`/);
-    assert.match(listText,/\*\*Lagu kedua\*\*\n└ `234`/);
+    assert.match(listText,/\*\*01 · Lagu kedua\*\*\n└ `234`/);
+    assert.match(listText,/\*\*02 · Lagu lama\*\*\n└ `123`/);
     assert.doesNotMatch(listText,/Beat/);
     await interact('move',{category:'Dangdut',namemusic:'Beat'},{memberPermissions:{has:()=>false}});
     assert.match(response.content,/administrator/);
@@ -257,6 +257,6 @@ test('panel menampilkan maksimal 10 lagu per halaman dan select category berada 
   const filter=parts.findIndex(x=>x.components?.some(y=>y.custom_id==='music:filter'));
   const preview=parts.findIndex(x=>x.content?.includes('Track 1'));
   assert.ok(preview>=0 && filter>preview);
-  assert.match(parts[preview].content,/\*\*Track 10\*\*\n└ `10`/);
+  assert.match(parts[preview].content,/\*\*10 · Track 10\*\*\n└ `10`/);
   assert.doesNotMatch(parts[preview].content,/Track 11/);
 });

@@ -125,7 +125,12 @@ function render(songs, requested = 0, iconURL = null, meta = {}, category = null
   }
   box.addSeparatorComponents(divider());
   const listText = subset.length
-    ? subset.map((song) => '**' + escapeMarkdown(song.name) + '**\n└ `' + song.id + '`').join('\n')
+    ? subset
+        .map((song, index) => {
+          const number = String(page * pageSize + index + 1).padStart(2, '0');
+          return '**' + number + ' · ' + escapeMarkdown(song.name) + '**\n└ `' + song.id + '`';
+        })
+        .join('\n\n')
     : 'No tracks available in this category.';
   box.addTextDisplayComponents(new TextDisplayBuilder().setContent(listText));
   if (pages > 1) {
