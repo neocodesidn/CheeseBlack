@@ -1,29 +1,35 @@
 const { imageFromPage } = require('./link-image');
 const path = require('node:path');
 const names = ['announcement', 'products', 'community', 'calendar'];
-let iconsPromise;
-function iconsFor(app) {
-  if (!iconsPromise)
-    iconsPromise = load(app).catch((e) => {
-      iconsPromise = undefined;
-      throw e;
-    });
-  return iconsPromise;
+const musicNames = ['robux', 'filter', 'checklist', 'products', 'community', 'calendar'];
+let queue = Promise.resolve();
+const cache = new Map();
+function loadSet(app, keys) {
+  const run = queue.then(async () => {
+    const missing = keys.filter((key) => !cache.has(key));
+    if (missing.length) {
+      const existing = await app.emojis.fetch();
+      for (const key of missing) {
+        const name = 'cheeseblack_' + key;
+        const emoji =
+          existing.find((e) => e.name === name) ||
+          (await app.emojis.create({
+            name,
+            attachment: path.join(__dirname, '..', 'assets', key + '.png'),
+          }));
+        cache.set(key, emoji.toString());
+      }
+    }
+    return Object.fromEntries(keys.map((key) => [key, cache.get(key)]));
+  });
+  queue = run.catch(() => {});
+  return run;
 }
-async function load(app) {
-  const existing = await app.emojis.fetch();
-  const icons = {};
-  for (const key of names) {
-    const name = 'cheeseblack_' + key;
-    const emoji =
-      existing.find((e) => e.name === name) ||
-      (await app.emojis.create({
-        name,
-        attachment: path.join(__dirname, '..', 'assets', key + '.png'),
-      }));
-    icons[key] = emoji.toString();
-  }
-  return icons;
+function iconsFor(app) {
+  return loadSet(app, names);
+}
+function musicIconsFor(app) {
+  return loadSet(app, musicNames);
 }
 async function thumbnail(link, fallback, request = fetch, readPage = imageFromPage) {
   if (!link) return fallback;
@@ -51,4 +57,4 @@ async function thumbnail(link, fallback, request = fetch, readPage = imageFromPa
     return fallback;
   }
 }
-module.exports = { thumbnail, iconsFor };
+module.exports = { thumbnail, iconsFor, musicIconsFor };

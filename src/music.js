@@ -20,11 +20,8 @@ const {
   TextInputStyle,
   escapeMarkdown,
 } = require('discord.js');
-
-const footerDate = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', year: 'numeric',
-  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-});
+const { wib } = require('./content');
+const { musicIconsFor } = require('./media');
 
 const nameOption = (o) =>
   o.setName('namemusic').setDescription('Nama lagu').setRequired(true).setMaxLength(80);
@@ -91,65 +88,135 @@ function parseBulk(text) {
   if (!songs.length) throw Error('Isi minimal satu lagu.');
   return songs;
 }
-function render(songs, requested = 0, iconURL = null, meta = {}, category = null, groups = []) {
+function render(songs, requested = 0, iconURL = null, meta = {}, category = null, groups = [], icons = {}) {
   const pages = Math.max(1, Math.ceil(songs.length / pageSize));
   const page = Math.min(Math.max(requested, 0), pages - 1);
   const subset = songs.slice(page * pageSize, (page + 1) * pageSize);
   const box = new ContainerBuilder();
+  const icon = (key) => (icons?.[key] ? icons[key] + ' ' : '');
   const divider = () => new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true);
-  const heading = new TextDisplayBuilder().setContent('## Roblox Music');
+  const heading = new TextDisplayBuilder().setContent(
+    '-# Katalog Audio Roblox\n# ' + icon('robux') + 'Musik Roblox',
+  );
   const summary = new TextDisplayBuilder().setContent(
-    (category ? escapeMarkdown(category) : 'Semua kategori') + ' · ' + songs.length + ' lagu' + (pages > 1 ? ' · Halaman ' + (page + 1) + ' / ' + pages : ''),
+    [
+      icon('filter') + '**Kategori:** ' + (category ? escapeMarkdown(category) : 'Semua kategori'),
+      icon('products') +
+        '**Koleksi:** ' +
+        songs.length +
+        ' lagu' +
+        (pages > 1 ? ' · Halaman ' + (page + 1) + ' / ' + pages : ''),
+    ].join('\n'),
   );
   if (iconURL) {
-    box.addSectionComponents(new SectionBuilder().addTextDisplayComponents(heading, summary)
-      .setThumbnailAccessory(new ThumbnailBuilder().setURL(iconURL).setDescription('Ikon server')));
+    box.addSectionComponents(
+      new SectionBuilder()
+        .addTextDisplayComponents(heading, summary)
+        .setThumbnailAccessory(new ThumbnailBuilder().setURL(iconURL).setDescription('Ikon server')),
+    );
   } else {
     box.addTextDisplayComponents(heading, summary);
   }
   if (groups.length > 0 && groups.length <= 24) {
-    const options = [{ label: 'Semua lagu', value: 'all', default: !category }];
-    for (const group of groups) options.push({
-      label: group.category, value: 'c:' + group.category,
-      description: group.total + ' lagu', default: group.category === category,
-    });
-    box.addActionRowComponents(row(new StringSelectMenuBuilder().setCustomId('music:filter')
-      .setPlaceholder('Pilih kategori').addOptions(options)));
+    const options = [
+      {
+        label: 'Semua kategori',
+        value: 'all',
+        description: 'Tampilkan seluruh koleksi lagu',
+        default: !category,
+      },
+    ];
+    for (const group of groups) {
+      options.push({
+        label: group.category,
+        value: 'c:' + group.category,
+        description: group.total + ' lagu',
+        default: group.category === category,
+      });
+    }
+    box.addActionRowComponents(
+      row(
+        new StringSelectMenuBuilder()
+          .setCustomId('music:filter')
+          .setPlaceholder('Filter kategori musik')
+          .addOptions(options),
+      ),
+    );
   } else if (groups.length > 24) {
-    box.addActionRowComponents(row(button('music:categories:0', 'Pilih kategori')));
+    box.addActionRowComponents(
+      row(
+        button(
+          'music:categories:0',
+          category ? 'Ganti kategori (' + category + ')' : 'Pilih kategori (' + groups.length + ')',
+        ),
+      ),
+    );
   }
   box.addSeparatorComponents(divider());
   const previewCount = 8;
-  const names = subset.slice(0, previewCount).map((song, index) => {
-    const number = String(page * pageSize + index + 1).padStart(2, '0');
-    return '`' + number + '`  ' + escapeMarkdown(song.name);
-  });
-  if (subset.length > previewCount) names.push('-# +' + (subset.length - previewCount) + ' lagu lainnya di menu pilihan');
-  box.addTextDisplayComponents(new TextDisplayBuilder().setContent(names.join('\n') || 'Belum ada lagu.'));
+  const listTitle = icon('checklist') + '**Daftar Lagu**';
+  let trackContent;
+  if (!subset.length) {
+    trackContent =
+      listTitle +
+      '\nBelum ada lagu pada kategori ini. Admin dapat menambahkan melalui `/music add` atau `/music bulk`.';
+  } else {
+    const start = page * pageSize + 1;
+    const shownEnd = page * pageSize + Math.min(subset.length, previewCount);
+    const names = subset.slice(0, previewCount).map((song, index) => {
+      const number = String(page * pageSize + index + 1).padStart(2, '0');
+      return '`' + number + '`  ' + escapeMarkdown(song.name);
+    });
+    const hint =
+      subset.length > previewCount
+        ? '-# Menampilkan ' +
+          start +
+          '–' +
+          shownEnd +
+          ' · +' +
+          (subset.length - previewCount) +
+          ' lagu lainnya di menu pilihan'
+        : '-# Pilih lagu pada menu di bawah untuk menyalin ID';
+    trackContent = listTitle + '\n' + names.join('\n') + '\n' + hint;
+  }
+  box.addTextDisplayComponents(new TextDisplayBuilder().setContent(trackContent));
   if (subset.length) {
     box.addActionRowComponents(
       row(
         new StringSelectMenuBuilder()
           .setCustomId('music:pick')
-          .setPlaceholder('Pilih satu atau beberapa lagu')
+          .setPlaceholder('Pilih satu atau beberapa lagu untuk disalin')
           .setMinValues(1)
           .setMaxValues(subset.length)
-          .addOptions(subset.map((s) => ({ label: s.name, value: s.id }))),
+          .addOptions(
+            subset.map((s) => ({
+              label: s.name,
+              value: s.id,
+              description: s.category ? 'Kategori: ' + s.category + ' · ID: ' + s.id : 'ID: ' + s.id,
+            })),
+          ),
       ),
     );
   }
   if (pages > 1) {
     const suffix = category ? ':' + category : '';
-    box.addActionRowComponents(row(
-      button('music:page:' + Math.max(0, page - 1) + suffix, 'Sebelumnya').setDisabled(page === 0),
-      button('music:page:' + (page + 1) + suffix, 'Berikutnya').setDisabled(page === pages - 1),
-    ));
+    box.addActionRowComponents(
+      row(
+        button('music:page:' + Math.max(0, page - 1) + suffix, 'Sebelumnya').setDisabled(page === 0),
+        button('music:page-info', 'Hal. ' + (page + 1) + ' / ' + pages).setDisabled(true),
+        button('music:page:' + (page + 1) + suffix, 'Berikutnya').setDisabled(page === pages - 1),
+      ),
+    );
   }
-  const uploader = meta.uploader ? '<@' + meta.uploader + '>' : 'Unknown';
-  const updated = meta.updated ? footerDate.format(new Date(meta.updated)) + ' WIB' : 'Unknown';
-  box.addSeparatorComponents(divider()).addTextDisplayComponents(new TextDisplayBuilder().setContent(
-    '-# Uploaded by ' + uploader + ' · Updated ' + updated,
-  ));
+  const uploader = meta?.uploader ? '<@' + meta.uploader + '>' : 'Belum diketahui';
+  const updated = meta?.updated ? wib(new Date(meta.updated)) : 'Belum pernah';
+  box.addSeparatorComponents(divider()).addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(
+      ['-# ' + icon('community') + 'Diunggah oleh ' + uploader, '-# ' + icon('calendar') + 'Diperbarui ' + updated].join(
+        '\n',
+      ),
+    ),
+  );
   return { components: [box], flags: F.IsComponentsV2, allowedMentions: quiet };
 }
 
@@ -171,29 +238,70 @@ function install(client, db) {
     const name=categoryName(value);
     return categories(g).find(c=>c.category.toLowerCase()===name.toLowerCase())?.category ?? name;
   }
-  function categoryMenu(g, requested) {
+  async function safeIcons() {
+    if (!client?.application?.emojis) return {};
+    try {
+      return await musicIconsFor(client.application);
+    } catch {
+      return {};
+    }
+  }
+  async function categoryMenu(g, requested) {
+    const icons = await safeIcons();
+    const icon = (key) => (icons?.[key] ? icons[key] + ' ' : '');
     const groups = categories(g);
     const pages = Math.max(1, Math.ceil(groups.length / 24));
-    const page = Math.max(0,Math.min(requested,pages-1));
-    const options = [{label:'Semua lagu',value:'all'}];
-    for(const group of groups.slice(page*24,page*24+24)) {
-      options.push({label:group.category,value:'c:'+group.category,description:group.total+' lagu'});
+    const page = Math.max(0, Math.min(requested, pages - 1));
+    const options = [{ label: 'Semua kategori', value: 'all', description: 'Tampilkan seluruh koleksi lagu' }];
+    for (const group of groups.slice(page * 24, page * 24 + 24)) {
+      options.push({ label: group.category, value: 'c:' + group.category, description: group.total + ' lagu' });
     }
-    const box = new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(
-      '## Kategori musik'+(pages>1?'\n-# Halaman '+(page+1)+' / '+pages:'')
-    )).addActionRowComponents(row(new StringSelectMenuBuilder().setCustomId('music:filter')
-      .setPlaceholder('Pilih kategori musik').addOptions(options)));
-    if(pages>1) box.addActionRowComponents(row(
-      button('music:categories:'+Math.max(0,page-1),'Sebelumnya').setDisabled(page===0),
-      button('music:categories:'+(page+1),'Berikutnya').setDisabled(page===pages-1)
-    ));
-    return {components:[box],flags:F.IsComponentsV2,allowedMentions:quiet};
+    const box = new ContainerBuilder()
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          '-# Filter Katalog Musik\n# ' +
+            icon('filter') +
+            'Pilih Kategori\n-# ' +
+            groups.length +
+            ' kategori' +
+            (pages > 1 ? ' · Halaman ' + (page + 1) + ' / ' + pages : ''),
+        ),
+      )
+      .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
+      .addActionRowComponents(
+        row(
+          new StringSelectMenuBuilder()
+            .setCustomId('music:filter')
+            .setPlaceholder('Pilih kategori musik')
+            .addOptions(options),
+        ),
+      );
+    if (pages > 1)
+      box.addActionRowComponents(
+        row(
+          button('music:categories:' + Math.max(0, page - 1), 'Sebelumnya').setDisabled(page === 0),
+          button('music:cat-info', 'Hal. ' + (page + 1) + ' / ' + pages).setDisabled(true),
+          button('music:categories:' + (page + 1), 'Berikutnya').setDisabled(page === pages - 1),
+        ),
+      );
+    return { components: [box], flags: F.IsComponentsV2, allowedMentions: quiet };
   }
   const panel = (g) => db.prepare('SELECT * FROM music_panels WHERE guild=?').get(g);
-  function view(g, guild, page = 0, category = null) {
-    const info = db.prepare('SELECT uploader,updated FROM music_catalog_info WHERE guild=?').get(g);
-    const songs = list(g);
-    return render(category ? songs.filter(s=>s.category===category) : songs, page, guild?.iconURL({ size: 128 }), info, category, categories(g));
+  async function view(g, guild, page = 0, category = null) {
+    const [icons, info, songs] = await Promise.all([
+      safeIcons(),
+      db.prepare('SELECT uploader,updated FROM music_catalog_info WHERE guild=?').get(g),
+      list(g),
+    ]);
+    return render(
+      category ? songs.filter((s) => s.category === category) : songs,
+      page,
+      guild?.iconURL({ size: 128 }),
+      info,
+      category,
+      categories(g),
+      icons,
+    );
   }
   const queues = new Map();
   function queued(g, task) {
@@ -217,7 +325,7 @@ function install(client, db) {
     if (!p) return;
     try {
       const ch = await client.channels.fetch(p.channel);
-      await ch.messages.edit(p.message, view(g, ch.guild));
+      await ch.messages.edit(p.message, await view(g, ch.guild));
     } catch (e) {
       if ([10003, 10008].includes(e.code)) {
         db.prepare('DELETE FROM music_panels WHERE guild=? AND message=?').run(g, p.message);
@@ -227,6 +335,7 @@ function install(client, db) {
     }
   }
   client.once('clientReady', async () => {
+    await safeIcons();
     for (const p of db.prepare('SELECT guild FROM music_panels').all()) {
       await queued(p.guild, () => refresh(p.guild)).catch((e) => console.error('Panel musik:', e.message));
     }
@@ -255,7 +364,7 @@ function install(client, db) {
         let category = rest.join(':') || null;
         if(sub==='list' && i.options.getString('category')) category=resolveCategory(g,i.options.getString('category'));
         if(mode==='filter') category=i.values[0]==='all'?null:i.values[0].slice(2);
-        const payload = mode==='categories' ? categoryMenu(g,Number(number)) : view(g,i.guild,Number(number||0),category);
+        const payload = mode==='categories' ? await categoryMenu(g,Number(number)) : await view(g,i.guild,Number(number||0),category);
         if (!slash && i.message.flags.has(F.Ephemeral)) return await i.update(payload);
         return await i.reply({ ...payload, flags: F.Ephemeral | F.IsComponentsV2 });
       }
@@ -264,18 +373,31 @@ function install(client, db) {
         const selected = list(g).filter((s) => ids.has(s.id));
         if (selected.length !== ids.size)
           return await reply('Daftar berubah. Buka /music list lalu pilih lagi.');
-        const content = selected.map((s) => s.id).join('\n');
+        const lines = selected.map((s) => {
+          const name = s.name.length > 50 ? s.name.slice(0, 49) + '…' : s.name;
+          return s.id + ' · ' + name;
+        });
         return await i.reply({
-          content: 'Tekan Copy ID, lalu tahan pesan dan pilih Salin Teks.\n' + content,
+          content:
+            '**' +
+            selected.length +
+            ' lagu dipilih** — Tekan **Siapkan ID**, lalu tahan pesan dan pilih **Salin Teks**.\n' +
+            lines.join('\n'),
           flags: F.Ephemeral,
           allowedMentions: quiet,
-          components: [row(button('music:copy', 'Copy ID'))],
+          components: [row(button('music:copy', 'Siapkan ID'))],
         });
       }
       if (i.isButton() && action === 'music:copy') {
         // Retain only the IDs so Discord's native Copy Text gives a clean list.
+        const ids = i.message.content
+          .split('\n')
+          .slice(1)
+          .map((line) => line.split(' · ')[0].trim())
+          .filter(Boolean)
+          .join('\n');
         return await i.update({
-          content: i.message.content.split('\n').slice(1).join('\n'),
+          content: ids,
           components: [],
           allowedMentions: quiet,
         });
@@ -307,7 +429,7 @@ function install(client, db) {
           if (!p) {
             if (![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(i.channel?.type))
               throw Error('Pasang panel di channel teks atau pengumuman.');
-            const msg = await i.channel.send(view(g, i.guild));
+            const msg = await i.channel.send(await view(g, i.guild));
             db.prepare('INSERT INTO music_panels VALUES(?,?,?)').run(g, i.channelId, msg.id);
             p = panel(g);
           }

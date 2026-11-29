@@ -1,9 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { DatabaseSync } = require('node:sqlite');
-const { ChannelType, MessageFlags } = require('discord.js');
+const { ChannelType, MessageFlags, ButtonStyle, Collection } = require('discord.js');
 const music = require('../src/music');
 const icons = require('../src/icons');
+const { iconsFor, musicIconsFor } = require('../src/media');
 
 test('36 PNG server dapat dipasang, instalasi ulang melewati nama yang sama', async () => {
   const rows = await icons.catalog();
@@ -128,9 +129,59 @@ test('panel 21 lagu bisa berpindah ke halaman dua', () => {
 
 test('footer katalog lama jujur, footer baru memakai hari dan jam Jakarta', () => {
   const legacy = music.render([]).components[0].toJSON();
-  assert.match(legacy.components.at(-1).content, /Uploaded by Unknown · Updated Unknown/);
-  const known = music.render([],0,null,{uploader:'123',updated:Date.parse('2026-11-24T19:35:00Z')});
-  assert.match(known.components[0].toJSON().components.at(-1).content, /^-# Uploaded by <@123> · Updated 25 Nov 2026, 02:35 WIB$/);
+  assert.equal(legacy.accent_color, undefined);
+  assert.match(legacy.components.at(-1).content, /Diunggah oleh Belum diketahui\n-# Diperbarui Belum pernah/);
+  const known = music.render([], 0, null, { uploader: '123', updated: Date.parse('2026-11-24T19:35:00Z') });
+  assert.match(
+    known.components[0].toJSON().components.at(-1).content,
+    /^-# Diunggah oleh <@123>\n-# Diperbarui 25 November 2026, 02\.35 WIB$/,
+  );
+});
+
+test('panel musik konsisten tanpa warna, mendukung ikon aplikasi dan deskripsi dropdown', async () => {
+  const existing = new Collection();
+  let uploads = 0;
+  const app = {
+    emojis: {
+      fetch: async () => existing,
+      create: async ({ name }) => {
+        uploads++;
+        const e = { name, toString: () => '<:' + name + ':123>' };
+        existing.set(name, e);
+        return e;
+      },
+    },
+  };
+  await iconsFor(app);
+  const musicIcons = await musicIconsFor(app);
+  assert.equal(uploads, 7);
+  const songs = Array.from({ length: 22 }, (_, i) => ({
+    id: String(1000 + i),
+    name: 'Lagu ' + (i + 1),
+    category: 'DJ',
+  }));
+  const payload = music.render(
+    songs,
+    0,
+    'https://example.org/server.png',
+    { uploader: '123', updated: Date.parse('2026-11-24T19:35:00Z') },
+    null,
+    [{ category: 'DJ', total: 22 }],
+    musicIcons,
+  );
+  assert.equal(payload.flags, MessageFlags.IsComponentsV2);
+  const box = payload.components[0].toJSON();
+  assert.equal(box.accent_color, undefined);
+  assert.match(box.components[0].components[0].content, /^-# Katalog Audio Roblox\n# <:cheeseblack_robux:123> Musik Roblox$/);
+  assert.match(box.components[0].components[1].content, /<:cheeseblack_filter:123> \*\*Kategori:\*\* Semua kategori/);
+  assert.match(box.components[0].components[1].content, /<:cheeseblack_products:123> \*\*Koleksi:\*\* 22 lagu · Halaman 1 \/ 2/);
+  const picker = box.components.flatMap((c) => c.components || []).find((c) => c.custom_id === 'music:pick');
+  assert.equal(picker.options[0].description, 'Kategori: DJ · ID: 1000');
+  const buttons = box.components.flatMap((c) => c.components || []).filter((c) => c.type === 2);
+  assert.equal(buttons.length, 3);
+  assert.ok(buttons.every((b) => b.style === ButtonStyle.Secondary));
+  assert.match(box.components.at(-1).content, /<:cheeseblack_community:123> Diunggah oleh <@123>/);
+  assert.match(box.components.at(-1).content, /<:cheeseblack_calendar:123> Diperbarui 25 November 2026, 02\.35 WIB/);
 });
 
 test('database lama: pindah kategori mempertahankan ID, panel, uploader, dan data server lain setelah restart', async () => {
