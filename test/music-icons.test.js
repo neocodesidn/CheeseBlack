@@ -130,11 +130,11 @@ test('panel 21 lagu bisa berpindah ke halaman dua', () => {
 test('footer katalog lama jujur, footer baru memakai hari dan jam Jakarta', () => {
   const legacy = music.render([]).components[0].toJSON();
   assert.equal(legacy.accent_color, undefined);
-  assert.match(legacy.components.at(-1).content, /Diunggah oleh Belum diketahui\n-# Diperbarui Belum pernah/);
+  assert.match(legacy.components.at(-1).content, /Uploaded by Unknown · Updated Unknown/);
   const known = music.render([], 0, null, { uploader: '123', updated: Date.parse('2026-11-24T19:35:00Z') });
   assert.match(
     known.components[0].toJSON().components.at(-1).content,
-    /^-# Diunggah oleh <@123>\n-# Diperbarui 25 November 2026, 02\.35 WIB$/,
+    /^-# Uploaded by <@123> · Updated 25 Nov 2026, 02:35 WIB$/,
   );
 });
 
@@ -180,8 +180,10 @@ test('panel musik konsisten tanpa warna, mendukung ikon aplikasi dan deskripsi d
   const buttons = box.components.flatMap((c) => c.components || []).filter((c) => c.type === 2);
   assert.equal(buttons.length, 3);
   assert.ok(buttons.every((b) => b.style === ButtonStyle.Secondary));
-  assert.match(box.components.at(-1).content, /<:cheeseblack_community:123> Diunggah oleh <@123>/);
-  assert.match(box.components.at(-1).content, /<:cheeseblack_calendar:123> Diperbarui 25 November 2026, 02\.35 WIB/);
+  assert.equal(
+    box.components.at(-1).content,
+    '-# <:cheeseblack_community:123> Uploaded by <@123> · <:cheeseblack_calendar:123> Updated 25 Nov 2026, 02:35 WIB',
+  );
 });
 
 test('database lama: pindah kategori mempertahankan ID, panel, uploader, dan data server lain setelah restart', async () => {

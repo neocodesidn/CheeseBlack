@@ -20,8 +20,17 @@ const {
   TextInputStyle,
   escapeMarkdown,
 } = require('discord.js');
-const { wib } = require('./content');
 const { musicIconsFor } = require('./media');
+
+const footerDate = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Jakarta',
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
 
 const nameOption = (o) =>
   o.setName('namemusic').setDescription('Nama lagu').setRequired(true).setMaxLength(80);
@@ -208,13 +217,11 @@ function render(songs, requested = 0, iconURL = null, meta = {}, category = null
       ),
     );
   }
-  const uploader = meta?.uploader ? '<@' + meta.uploader + '>' : 'Belum diketahui';
-  const updated = meta?.updated ? wib(new Date(meta.updated)) : 'Belum pernah';
+  const uploader = meta?.uploader ? '<@' + meta.uploader + '>' : 'Unknown';
+  const updated = meta?.updated ? footerDate.format(new Date(meta.updated)) + ' WIB' : 'Unknown';
   box.addSeparatorComponents(divider()).addTextDisplayComponents(
     new TextDisplayBuilder().setContent(
-      ['-# ' + icon('community') + 'Diunggah oleh ' + uploader, '-# ' + icon('calendar') + 'Diperbarui ' + updated].join(
-        '\n',
-      ),
+      '-# ' + icon('community') + 'Uploaded by ' + uploader + ' · ' + icon('calendar') + 'Updated ' + updated,
     ),
   );
   return { components: [box], flags: F.IsComponentsV2, allowedMentions: quiet };
