@@ -1,7 +1,7 @@
 const { imageFromPage } = require('./link-image');
 const path = require('node:path');
 const names = ['announcement', 'products', 'community', 'calendar'];
-const musicNames = ['robux', 'filter', 'checklist', 'products', 'community', 'calendar'];
+const musicNames = ['robux', 'filter', 'products', 'community', 'calendar'];
 let queue = Promise.resolve();
 const cache = new Map();
 function loadSet(app, keys) {

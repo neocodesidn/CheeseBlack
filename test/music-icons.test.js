@@ -23,8 +23,8 @@ test('36 PNG server dapat dipasang, instalasi ulang melewati nama yang sama', as
   assert.deepEqual(await run(rows), { added: 35, skipped: 1 });
   assert.deepEqual(await run(rows), { added: 0, skipped: 36 });
 });
-test('modal bulk, panel publik, rollback duplikat, pilihan privat, salin dan hapus', async () => {
-  let listener, reply, modal, sent;
+test('modal bulk, panel publik, rollback duplikat, navigasi in-place dan hapus', async () => {
+  let listener, reply, updated, modal, sent;
   const db = new DatabaseSync(':memory:');
   const guild = { iconURL: () => 'https://example.org/server.png' };
   const channel = {
@@ -50,6 +50,7 @@ test('modal bulk, panel publik, rollback duplikat, pilihan privat, salin dan hap
   music.install(client, db);
   const interact = async (sub, opts = {}) => {
     reply = undefined;
+    updated = undefined;
     const i = {
       guild,
       guildId: 'guild',
@@ -76,7 +77,7 @@ test('modal bulk, panel publik, rollback duplikat, pilihan privat, salin dan hap
         modal = data.toJSON();
       },
       update: async (data) => {
-        reply = data;
+        updated = data;
       },
       ...opts,
     };
@@ -88,9 +89,9 @@ test('modal bulk, panel publik, rollback duplikat, pilihan privat, salin dan hap
   await interact('panel');
   await interact('bulk');
   assert.equal(modal.custom_id, 'music:bulk:Umum');
-  await bulk('123 | Test\n456 | Lagu B');
-  assert.equal(count(), 2);
-  assert.match(JSON.stringify(sent.components[0].toJSON()), /Lagu B/);
+  await bulk(Array.from({ length: 11 }, (_, idx) => `${100 + idx} | Lagu ${String(idx + 1).padStart(2, '0')}`).join('\n'));
+  assert.equal(count(), 11);
+  assert.match(JSON.stringify(sent.components[0].toJSON()), /Lagu 01/);
   const metadata = () => db.prepare('SELECT * FROM music_catalog_info WHERE guild=?').get('guild');
   const first = metadata();
   assert.equal(first.uploader, '123456789012345678');
@@ -100,31 +101,46 @@ test('modal bulk, panel publik, rollback duplikat, pilihan privat, salin dan hap
   assert.equal(box.components.filter(c=>c.type === 14 && c.spacing === 1 && c.divider).length,2);
   assert.match(box.components.at(-1).content, /<@123456789012345678>/);
   assert.match(box.components.at(-1).content, /WIB/);
-  await bulk('789 | Lagu C\n123 | Nama lain');
-  assert.equal(count(), 2);
+  await bulk('789 | Lagu C\n100 | Nama lain');
+  assert.equal(count(), 11);
   assert.deepEqual(metadata(), first);
   await interact('', {
-    customId: 'music:pick',
-    isStringSelectMenu: () => true,
-    values: ['123', '456'],
+    customId: 'music:page:1',
+    isButton: () => true,
     memberPermissions: { has: () => false },
   });
-  assert.equal(reply.flags, MessageFlags.Ephemeral);
-  await interact('', { customId: 'music:copy', isButton: () => true, message: { content: reply.content } });
-  assert.deepEqual(reply.content.split('\n').sort(), ['123', '456']);
-  await interact('delete', {user:{id:'other-admin'}});
+  assert.equal(reply, undefined);
+  assert.ok(updated);
+  assert.match(JSON.stringify(updated.components[0].toJSON()), /Lagu 11/);
+  await interact('', {
+    customId: 'music:filter',
+    isStringSelectMenu: () => true,
+    values: ['c:Umum'],
+    memberPermissions: { has: () => false },
+  });
+  assert.equal(reply, undefined);
+  assert.ok(updated);
+  assert.match(JSON.stringify(updated.components[0].toJSON()), /Umum/);
+  await interact('delete', {user:{id:'other-admin'}, options:{getSubcommand:()=>'delete', getString:()=>'Lagu 01'}});
   assert.equal(metadata().uploader, first.uploader);
-  assert.equal(count(), 1);
-  assert.ok(!JSON.stringify(sent.components[0].toJSON()).includes('Test'));
+  assert.equal(count(), 10);
+  assert.ok(!JSON.stringify(sent.components[0].toJSON()).includes('Lagu 01'));
   await interact('add', { memberPermissions: { has: () => false } });
   assert.match(reply.content, /administrator/);
   db.close();
 });
-test('panel 21 lagu bisa berpindah ke halaman dua', () => {
-  const songs = Array.from({ length: 21 }, (_, i) => ({ id: String(i + 1), name: 'Lagu ' + (i + 1) }));
-  const box = music.render(songs, 1).components[0].toJSON();
-  assert.match(JSON.stringify(box), /Halaman 2 \/ 2/);
-  assert.ok(box.components.some((c) => c.components?.some((x) => x.options?.length === 1)));
+test('panel 11 lagu menampilkan Next/Prev dan berpindah ke halaman dua', () => {
+  const ten = Array.from({ length: 10 }, (_, i) => ({ id: String(i + 1), name: 'Lagu ' + (i + 1) }));
+  const boxTen = music.render(ten, 0).components[0].toJSON();
+  assert.equal(boxTen.components.flatMap((c) => c.components || []).filter((c) => c.type === 2).length, 0);
+  const eleven = Array.from({ length: 11 }, (_, i) => ({ id: String(i + 1), name: 'Lagu ' + (i + 1) }));
+  const box = music.render(eleven, 1).components[0].toJSON();
+  assert.match(JSON.stringify(box), /Page 2 \/ 2/);
+  assert.match(box.components[3].content, /^\*\*Lagu 11\*\*\n└ `11`$/);
+  const buttons = box.components.flatMap((c) => c.components || []).filter((c) => c.type === 2);
+  assert.deepEqual(buttons.map((b) => b.label), ['Prev', 'Page 2 / 2', 'Next']);
+  assert.equal(buttons[0].disabled, false);
+  assert.equal(buttons[2].disabled, true);
 });
 
 test('footer katalog lama jujur, footer baru memakai hari dan jam Jakarta', () => {
@@ -138,7 +154,7 @@ test('footer katalog lama jujur, footer baru memakai hari dan jam Jakarta', () =
   );
 });
 
-test('panel musik konsisten tanpa warna, mendukung ikon aplikasi dan deskripsi dropdown', async () => {
+test('panel musik konsisten tanpa warna, select category di bawah, dan format lagu+ID rapi', async () => {
   const existing = new Collection();
   let uploads = 0;
   const app = {
@@ -154,8 +170,8 @@ test('panel musik konsisten tanpa warna, mendukung ikon aplikasi dan deskripsi d
   };
   await iconsFor(app);
   const musicIcons = await musicIconsFor(app);
-  assert.equal(uploads, 7);
-  const songs = Array.from({ length: 22 }, (_, i) => ({
+  assert.equal(uploads, 6);
+  const songs = Array.from({ length: 12 }, (_, i) => ({
     id: String(1000 + i),
     name: 'Lagu ' + (i + 1),
     category: 'DJ',
@@ -166,20 +182,22 @@ test('panel musik konsisten tanpa warna, mendukung ikon aplikasi dan deskripsi d
     'https://example.org/server.png',
     { uploader: '123', updated: Date.parse('2026-11-24T19:35:00Z') },
     null,
-    [{ category: 'DJ', total: 22 }],
+    [{ category: 'DJ', total: 12 }],
     musicIcons,
   );
   assert.equal(payload.flags, MessageFlags.IsComponentsV2);
   const box = payload.components[0].toJSON();
   assert.equal(box.accent_color, undefined);
-  assert.match(box.components[0].components[0].content, /^-# Katalog Audio Roblox\n# <:cheeseblack_robux:123> Musik Roblox$/);
-  assert.match(box.components[0].components[1].content, /<:cheeseblack_filter:123> \*\*Kategori:\*\* Semua kategori/);
-  assert.match(box.components[0].components[1].content, /<:cheeseblack_products:123> \*\*Koleksi:\*\* 22 lagu · Halaman 1 \/ 2/);
-  const picker = box.components.flatMap((c) => c.components || []).find((c) => c.custom_id === 'music:pick');
-  assert.equal(picker.options[0].description, 'Kategori: DJ · ID: 1000');
-  const buttons = box.components.flatMap((c) => c.components || []).filter((c) => c.type === 2);
-  assert.equal(buttons.length, 3);
+  assert.deepEqual(box.components.map((c) => c.type), [9, 14, 10, 1, 1, 14, 10]);
+  assert.equal(box.components[0].components[0].content, '# <:cheeseblack_robux:123> ROBLOX MUSIC');
+  assert.match(box.components[0].components[1].content, /<:cheeseblack_filter:123> \*\*Category:\*\* All Categories/);
+  assert.match(box.components[0].components[1].content, /<:cheeseblack_products:123> \*\*Tracks:\*\* 12 · Page 1 \/ 2/);
+  assert.match(box.components[2].content, /^\*\*Lagu 1\*\*\n└ `1000`\n\*\*Lagu 2\*\*\n└ `1001`/);
+  assert.doesNotMatch(box.components[2].content, /Lagu 11/);
+  const buttons = box.components[3].components;
+  assert.deepEqual(buttons.map((b) => b.label), ['Prev', 'Page 1 / 2', 'Next']);
   assert.ok(buttons.every((b) => b.style === ButtonStyle.Secondary));
+  assert.equal(box.components[4].components[0].custom_id, 'music:filter');
   assert.equal(
     box.components.at(-1).content,
     '-# <:cheeseblack_community:123> Uploaded by <@123> · <:cheeseblack_calendar:123> Updated 25 Nov 2026, 02:35 WIB',
@@ -219,8 +237,10 @@ test('database lama: pindah kategori mempertahankan ID, panel, uploader, dan dat
     await interact('',{}, {customId:'music:bulk:galau',fields:{getTextInputValue:()=> '234 | Lagu kedua'}});
     await interact('add',{category:'DJ',id:'345',namemusic:'Beat'});
     await interact('list',{category:'GALAU'});
-    const options=response.components[0].toJSON().components.flatMap(c=>c.components||[]).find(c=>c.custom_id==='music:pick').options;
-    assert.deepEqual(options.map(o=>o.value).sort(),['123','234']);
+    const listText=response.components[0].toJSON().components[3].content;
+    assert.match(listText,/\*\*Lagu lama\*\*\n└ `123`/);
+    assert.match(listText,/\*\*Lagu kedua\*\*\n└ `234`/);
+    assert.doesNotMatch(listText,/Beat/);
     await interact('move',{category:'Dangdut',namemusic:'Beat'},{memberPermissions:{has:()=>false}});
     assert.match(response.content,/administrator/);
     assert.equal(song('B').category,'Umum');
@@ -231,15 +251,12 @@ test('database lama: pindah kategori mempertahankan ID, panel, uploader, dan dat
   } finally {db.close();rmSync(folder,{recursive:true});}
 });
 
-test('panel mobile menampilkan 8 judul, semua pilihan lagu dan kategori di bagian atas', () => {
+test('panel menampilkan maksimal 10 lagu per halaman dan select category berada di bawah daftar lagu', () => {
   const songs = Array.from({length:13}, (_,i)=>({id:String(i+1),name:'Track '+(i+1)}));
   const parts=music.render(songs,0,null,{},'DJ',[{category:'DJ',total:13}]).components[0].toJSON().components;
   const filter=parts.findIndex(x=>x.components?.some(y=>y.custom_id==='music:filter'));
   const preview=parts.findIndex(x=>x.content?.includes('Track 1'));
-  assert.ok(filter>=0 && filter<preview);
-  assert.match(parts[preview].content,/\+5 lagu lainnya/);
-  assert.doesNotMatch(parts[preview].content,/Track 9/);
-  const picker=parts.flatMap(x=>x.components||[]).find(y=>y.custom_id==='music:pick');
-  assert.equal(picker.options.length,13);
-  assert.equal(picker.max_values,13);
+  assert.ok(preview>=0 && filter>preview);
+  assert.match(parts[preview].content,/\*\*Track 10\*\*\n└ `10`/);
+  assert.doesNotMatch(parts[preview].content,/Track 11/);
 });
