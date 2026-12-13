@@ -58,7 +58,7 @@ test('registrasi membersihkan global dan guild lama pada satu aplikasi', async (
   );
   assert.deepEqual(
     writes.map((w) => w[1].length),
-    [3, 0, 0],
+    [4, 0, 0],
   );
 });
 test('isolasi kategori, duplikat, restart, delete', () => {

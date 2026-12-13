@@ -30,6 +30,8 @@ Registrasi memeriksa identitas token, mengganti daftar command global aplikasi i
 | /game list | Daftar kategori server. |
 | /game delete categoryname:FISH IT | Menghapus kategori untuk draft baru. |
 | /game changelog categoryname:FISH IT recipient:@Update | Membuka thread privat di channel teks biasa. |
+| /minigame start | Ronde tebak game Roblox dari ikon, 30 detik, siapa cepat dia dapat. |
+| /minigame top | Papan peringkat pemenang di server ini. |
 
 Semua command memerlukan Administrator. Hanya pembuat draft yang masih memiliki akses Administrator yang dapat menggunakan tombol. Anggota dengan izin Manage Threads dapat melihat thread privat sesuai aturan Discord.
 
@@ -50,13 +52,15 @@ Tekan **Preview**. Tujuan ada tepat di atas tombol **Publish**. **Edit Draft** m
 
 Link Roblox diproses dari place ID ke universe ID, lalu ikon game. Untuk URL publik lain, bot mencoba gambar langsung atau metadata og:image/twitter:image dari halaman. Ikon server menjadi cadangan. Server tanpa ikon tetap mendapat panel teks. Empat PNG dalam assets didaftarkan saat preview pertama dan ditemukan kembali menurut nama emoji aplikasi. Biarkan nama emoji tersebut tetap sama.
 
+Minigame memakai kategori server yang punya `linkgame` Roblox sebagai kumpulan soal, jadi siapkan minimal empat kategori. Ikon diambil lewat API Roblox; jika gagal, panel menampilkan petunjuk huruf awal. Skor per member disimpan di SQLite. Satu ronde per channel, state ronde aktif hanya di memori (restart membatalkan ronde berjalan).
+
 ## Data dan pemulihan
 
 DATA_FILE menunjuk ke database SQLite kategori dan draft. Cadangkan direktori data saat proses berhenti. Jalankan satu instance untuk setiap aplikasi. Preview selalu bebas ping. Bot mengunci publikasi per thread, menyimpan status sebelum mengirim, dan memakai nonce Discord yang sama untuk percobaan ulang. Jika Discord menolak permintaan, perbaiki penyebabnya dan klik Publish kembali. Jika koneksi putus saat respons sedang dikirim, segera klik Publish lagi. Setelah jendela percobaan singkat, bot memeriksa penanda panel di riwayat channel. Jika hasilnya tetap ambigu, draft dipertahankan dan pengiriman otomatis dihentikan. Periksa channel secara manual sebelum membuat draft pengganti.
 
 ## Pengujian
 
-Jalankan `npm test`. Dua belas pengujian lokal lulus, termasuk SQLite setelah dibuka ulang, isolasi server, registrasi scope, komponen dan ping, alur edit/cancel, unggahan emoji bersamaan, thumbnail, kegagalan kirim, dan pencegahan publikasi ganda. Tes API menggunakan respons simulasi. Percobaan jaringan Roblox dari lingkungan build menghasilkan fallback.
+Jalankan `npm test`. Dua puluh lima pengujian lokal lulus, termasuk SQLite setelah dibuka ulang, isolasi server, registrasi scope, komponen dan ping, alur edit/cancel, unggahan emoji bersamaan, thumbnail, kegagalan kirim, pencegahan publikasi ganda, dan ronde minigame. Tes API menggunakan respons simulasi. Percobaan jaringan Roblox dari lingkungan build menghasilkan fallback.
 
 Verifikasi langsung dengan aplikasi CheeseBlack di server uji:
 

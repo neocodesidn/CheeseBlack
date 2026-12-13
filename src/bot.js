@@ -203,6 +203,7 @@ async function main() {
   });
   gamePanel.initialize(db.db);
   require('./music').install(client, db.db);
+  require('./minigame').install(client, db.db);
   require('./icons').install(client, token);
   const busy = new Set();
   client.on(Events.InteractionCreate, async (i) => {
